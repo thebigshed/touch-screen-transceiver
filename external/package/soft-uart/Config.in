@@ -1,0 +1,10 @@
+config BR2_PACKAGE_SOFT_UART
+	bool "soft-uart"
+	depends on BR2_LINUX_KERNEL
+	help
+	  A bit-banged serial port on two GPIOs, /dev/ttySOFT0 (kernel/soft_uart in this
+	  project), for a Nextion touch screen when the Pi has no spare serial port. Loaded at
+	  boot by S05bootconfig: TX on GPIO 5 (pin 29), RX on GPIO 6 (pin 31).
+
+comment "soft-uart needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

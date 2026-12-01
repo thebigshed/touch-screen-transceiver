@@ -1,0 +1,19 @@
+# Raspberry Pi 4 firmware settings for the Touch Screen Transceiver
+start_file=start4.elf
+fixup_file=fixup4.dat
+kernel=Image
+arm_64bit=1
+disable_overscan=1
+gpu_mem_1024=64
+
+# The AMBE board (DV3000) uses the main serial port, /dev/ttyAMA0 on GPIO 14/15.
+# Move Bluetooth off it, and keep the console off it (see cmdline.txt).
+enable_uart=1
+dtoverlay=disable-bt
+
+# The Nextion touch screen on UART5: TX on GPIO 12 (pin 32), RX on GPIO 13 (pin 33). A USB serial
+# adapter works too; the app finds the display on either (docs/wiring.md).
+dtoverlay=uart5
+
+# Onboard audio stays on; the app uses the USB headset.
+dtparam=audio=on

@@ -1,0 +1,3 @@
+source "$BR2_EXTERNAL_DTRX_PATH/package/codec2/Config.in"
+source "$BR2_EXTERNAL_DTRX_PATH/package/digital-transceiver/Config.in"
+source "$BR2_EXTERNAL_DTRX_PATH/package/soft-uart/Config.in"

@@ -1,0 +1,28 @@
+# Raspberry Pi Zero 2 W firmware settings for the Touch Screen Transceiver
+start_file=start.elf
+fixup_file=fixup.dat
+kernel=Image
+arm_64bit=1
+disable_overscan=1
+gpu_mem=32
+
+# The AMBE board (DV3000) uses the main serial port, /dev/ttyAMA0 on GPIO 14/15.
+# Move Bluetooth off it, and keep the console off it (see cmdline.txt).
+enable_uart=1
+dtoverlay=disable-bt
+
+# The Nextion touch screen needs a second serial port, and the Zero 2 W has only one on its
+# header (the AMBE board's). Either:
+#   - the software serial port on GPIO 5 (TX, pin 29) and GPIO 6 (RX, pin 31): /dev/ttySOFT0,
+#     at 9600 baud. Always loaded (S05bootconfig); nothing to set here; or
+#   - a USB serial adapter (CP2102, CH340, FTDI) on a small USB hub with the headset: nothing
+#     to set here, it appears as /dev/ttyUSB0; or
+#   - an SC16IS752 I2C UART module on I2C bus 1 (GPIO 2/3), its IRQ on GPIO 24 (pin 18): it
+#     appears as /dev/ttySC0. Keep the next two lines, and check the crystal on your module
+#     (14.7456 MHz on most; set xtal= to match).
+# The app finds the display on any of them (docs/wiring.md).
+dtparam=i2c_arm=on
+dtoverlay=sc16is752-i2c,int_pin=24,addr=0x48,xtal=14745600
+
+# No analog audio on the Zero 2 W: the app uses the USB headset (on the USB OTG port).
+dtparam=audio=off

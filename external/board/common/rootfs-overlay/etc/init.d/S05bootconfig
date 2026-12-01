@@ -1,0 +1,42 @@
+#!/bin/sh
+# Copy the user's files from the SD card's boot partition (FAT, editable on any PC):
+#   wpa_supplicant.conf  Wi-Fi network(s)             -> /etc/wpa_supplicant.conf
+#   settings.json        Digital Transceiver settings -> the app's settings (once; the file is
+#                        then renamed settings.json.applied so later changes made on the
+#                        radio are kept)
+#   authorized_keys      SSH public keys for root     -> /root/.ssh/authorized_keys
+#   dropbear_ed25519_host_key  the SSH host key (made on the first boot; kept across rewrites)
+# (dtrx.tft, the touch screen's TFT, is flashed to the display by S90dtrx.)
+case "$1" in
+start)
+    grep -q " /boot " /proc/mounts || mount /boot 2>/dev/null
+    [ -f /boot/wpa_supplicant.conf ] && cp /boot/wpa_supplicant.conf /etc/wpa_supplicant.conf
+    CONF=/root/.config/digital-transceiver/digital-transceiver
+    if [ -f /boot/settings.json ]; then
+        mkdir -p "$CONF"
+        cp /boot/settings.json "$CONF/settings.json" && mv /boot/settings.json /boot/settings.json.applied
+    fi
+    if [ -f /boot/authorized_keys ]; then
+        mkdir -p /root/.ssh && chmod 700 /root/.ssh
+        cp /boot/authorized_keys /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+    fi
+    # The SSH host key lives on the boot partition too, so rewriting the system (rootfs) keeps
+    # it and SSH clients don't warn that the host has changed. Made on the first boot.
+    KEY=dropbear_ed25519_host_key
+    [ -L /etc/dropbear ] && rm -f /etc/dropbear
+    mkdir -p /etc/dropbear
+    if [ -s /boot/$KEY ]; then
+        cp /boot/$KEY /etc/dropbear/$KEY
+    else
+        [ -s /etc/dropbear/$KEY ] || dropbearkey -t ed25519 -f /etc/dropbear/$KEY >/dev/null 2>&1
+        cp /etc/dropbear/$KEY /boot/$KEY 2>/dev/null && sync
+    fi
+    chmod 600 /etc/dropbear/$KEY 2>/dev/null
+    # i2cdetect needs the I2C device node (for checking an SC16IS752 UART module).
+    modprobe i2c-dev 2>/dev/null
+    # The touch screen's serial port on GPIO 5 (TX, pin 29) and GPIO 6 (RX, pin 31):
+    # /dev/ttySOFT0. The app looks for the display there too (docs/wiring.md).
+    modprobe soft_uart 2>/dev/null
+    ;;
+esac
+exit 0

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Wi-Fi from /etc/wpa_supplicant.conf (copied from the boot partition by S05bootconfig).
+#
+# Joins the network, turns the Wi-Fi chip's power saving off (it can drop the router's DHCP
+# replies on the Pi's chip), then asks for an address with the hostname "dtrx", asking for the
+# replies to be broadcast (some access points and range extenders don't pass on the usual ones).
+#
+# If no address comes and the boot partition has network.txt, its fixed address is used:
+#   address=192.168.101.250/24
+#   gateway=192.168.101.1
+#   dns=192.168.101.1
+# (DHCP carries on in the background, and replaces it if a lease comes later.)
+#
+# Progress goes to /var/log/wifi.log, which S90dtrx copies into dtrx-log.txt on the boot
+# partition.
+LOG=/var/log/wifi.log
+start() {
+    for i in $(seq 1 15); do [ -e /sys/class/net/wlan0 ] && break; sleep 1; done
+    [ -e /sys/class/net/wlan0 ] || { echo "$(date) no wlan0"; return; }
+    wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf -P /var/run/wpa_supplicant.pid || {
+        echo "$(date) wpa_supplicant failed"; return; }
+    for i in $(seq 1 30); do
+        wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED' && break
+        sleep 1
+    done
+    echo "$(date) $(wpa_cli -i wlan0 status 2>/dev/null | grep -E '^(wpa_state|ssid|freq)=' | tr '\n' ' ')"
+    iw dev wlan0 set power_save off && echo "$(date) power saving off"
+    udhcpc -b -B -S -t 6 -T 3 -A 10 -x hostname:dtrx -i wlan0 -p /var/run/udhcpc.wlan0.pid
+    if ! ip -4 -o addr show wlan0 | grep -q inet && [ -f /boot/network.txt ]; then
+        ADDR=$(sed -n 's/^address=//p' /boot/network.txt | tr -d '\r')
+        GW=$(sed -n 's/^gateway=//p' /boot/network.txt | tr -d '\r')
+        DNS=$(sed -n 's/^dns=//p' /boot/network.txt | tr -d '\r')
+        if [ -n "$ADDR" ]; then
+            echo "$(date) no DHCP lease: using $ADDR from network.txt"
+            ip addr add "$ADDR" dev wlan0
+            [ -n "$GW" ] && ip route add default via "$GW" dev wlan0
+            [ -n "$DNS" ] && echo "nameserver $DNS # wlan0" > /etc/resolv.conf
+        fi
+    fi
+    echo "$(date) wlan0: $(ip -4 -o addr show wlan0 | awk '{print $4}')"
+}
+case "$1" in
+start)
+    [ -f /etc/wpa_supplicant.conf ] || { echo "wifi: no wpa_supplicant.conf on the boot partition"; exit 0; }
+    printf "Starting Wi-Fi: "
+    start >>"$LOG" 2>&1
+    echo "OK"
+    ;;
+stop)
+    [ -f /var/run/udhcpc.wlan0.pid ] && kill "$(cat /var/run/udhcpc.wlan0.pid)" 2>/dev/null
+    [ -f /var/run/wpa_supplicant.pid ] && kill "$(cat /var/run/wpa_supplicant.pid)" 2>/dev/null
+    ;;
+esac
+exit 0

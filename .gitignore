@@ -1,0 +1,19 @@
+# Buildroot itself and build output
+buildroot/
+output/
+output-*/
+dl/
+
+# local settings for testing (personal details)
+/settings.json
+/wpa_supplicant.conf
+
+# desktop test builds of the app
+/app/build/
+
+# KiCad
+hardware/**/*-backups/
+hardware/**/*.kicad_prl
+hardware/**/fp-info-cache
+hardware/**/*.lck
+card-backups/

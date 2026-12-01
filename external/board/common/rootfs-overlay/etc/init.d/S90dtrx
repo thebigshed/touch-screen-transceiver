@@ -1,0 +1,110 @@
+#!/bin/sh
+# The radio, driving the Nextion touch screen. Restarted if it stops.
+#
+# If the boot partition holds dtrx.tft (the touch screen's TFT, nextion/README.md), it is flashed
+# to the display first and renamed dtrx.tft.applied. If flashing fails it is left there, to try
+# again at the next boot.
+#
+# /var/log is in memory, so a copy of the log goes to the boot partition as dtrx-log.txt (once
+# the radio has been running for 90 s, with the Wi-Fi state added), where it can be read on a PC.
+LOG=/var/log/dtrx.log
+TFT=/boot/dtrx.tft
+# Before the radio starts: send the display "connect" at a few speeds and log what comes back,
+# how many edges the RX pin saw and the pins' levels, so a silent display can be told apart
+# from a wiring fault or a sending fault.
+probe_display() {
+    PORT=/dev/ttySOFT0
+    [ -e "$PORT" ] || return
+    mount -t debugfs none /sys/kernel/debug 2>/dev/null
+    echo "display probe on $PORT; pins: $(grep -i 'soft-uart' /sys/kernel/debug/gpio 2>/dev/null | tr -s ' ' | tr '\n' ';')"
+    for B in 9600 19200 4800 2400; do
+        cat "$PORT" >/tmp/probe.$B &
+        P=$!
+        sleep 0.2
+        stty -F "$PORT" $B raw -echo
+        E0=$(awk '/soft-uart/ {s=0; for (i=2; i<=NF && $i ~ /^[0-9]+$/; i++) s+=$i; print s}' /proc/interrupts)
+        printf '\377\377\377connect\377\377\377' >"$PORT"
+        sleep 1.5
+        kill $P 2>/dev/null; wait $P 2>/dev/null
+        E1=$(awk '/soft-uart/ {s=0; for (i=2; i<=NF && $i ~ /^[0-9]+$/; i++) s+=$i; print s}' /proc/interrupts)
+        echo "  $B baud: $(wc -c </tmp/probe.$B) bytes back, $((${E1:-0} - ${E0:-0})) RX edges, framing errors $(cat /sys/module/soft_uart/parameters/rx_framing_errors 2>/dev/null)"
+        od -An -c /tmp/probe.$B | head -4
+    done
+}
+run() {
+    export HOME=/root
+    export LANG=C.UTF-8
+    export PULSE_SERVER=unix:/var/run/pulse/native
+    # Make the USB headset PulseAudio's default speaker and microphone.
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        SINK=$(pactl list short sinks 2>/dev/null | awk '/usb/ {print $2; exit}')
+        [ -n "$SINK" ] && break
+        sleep 1
+    done
+    SRC=$(pactl list short sources 2>/dev/null | awk '/usb/ && !/monitor/ {print $2; exit}')
+    [ -n "$SINK" ] && pactl set-default-sink "$SINK"
+    [ -n "$SRC" ] && pactl set-default-source "$SRC"
+    {
+        echo "$(date) starting; serial ports: $(ls /dev/ttySC* /dev/ttyUSB* /dev/ttyACM* /dev/ttyAMA* /dev/ttySOFT* 2>/dev/null | tr '\n' ' ')"
+        dmesg | grep -i 'soft-uart\|sc16is7' | tail -5
+    } >>"$LOG" 2>&1
+    probe_display >>"$LOG" 2>&1
+    if [ -f "$TFT" ]; then
+        echo "$(date) flashing $TFT to the touch screen" >>"$LOG"
+        if /usr/bin/digital-transceiver --ambe /dev/ttyAMA0 --nextion-upload "$TFT" >>"$LOG" 2>&1; then
+            mv "$TFT" "$TFT.applied"
+            sync
+            sleep 3   # the display restarts with the new TFT
+        fi
+        cp "$LOG" /boot/dtrx-log.txt 2>/dev/null; sync
+    fi
+    (sleep 90; {
+        echo "$(date) display port: framing errors $(cat /sys/module/soft_uart/parameters/rx_framing_errors 2>/dev/null)"
+        IRQ=$(awk '/soft-uart/ {sub(":", "", $1); print $1}' /proc/interrupts)
+        [ -n "$IRQ" ] && echo "  soft-uart IRQ $IRQ on CPUs $(cat /proc/irq/$IRQ/smp_affinity_list 2>&1)"
+        head -1 /proc/interrupts; grep -E 'soft-uart|dwc|usb|mmc|uart|arch_timer|IPI0' /proc/interrupts
+        cat /proc/loadavg
+        echo "$(date) network:"
+        cat /var/log/wifi.log 2>/dev/null
+        grep -i udhcpc /var/log/messages 2>/dev/null | tail -10
+        ip -4 addr show wlan0 2>&1
+        ip route 2>&1
+        echo "wlan0 packets: received $(cat /sys/class/net/wlan0/statistics/rx_packets), sent $(cat /sys/class/net/wlan0/statistics/tx_packets)"
+        ping -c 3 -W 2 "$(ip route | awk '/default/ {print $3; exit}')" 2>&1 | tail -2
+        echo "brcmfmac feature_disable=$(cat /sys/module/brcmfmac/parameters/feature_disable 2>&1)"
+        ip link show wlan0 2>&1
+        grep wlan0 /proc/net/dev
+        wpa_cli -i wlan0 status 2>&1
+        iw dev wlan0 link 2>&1
+        iw dev wlan0 station dump 2>&1 | grep -E 'Station|rx |tx |signal|beacon|authorized|associated'
+        echo "networks in range:"
+        wpa_cli -i wlan0 scan_results 2>&1 | awk -F'\t' 'NR > 1 {print "  " $5 " " $1 " (" $2 " MHz, " $3 " dBm) " $4}' | sort -u
+        dmesg | grep -iE 'brcmf|wlan0' | tail -8
+    } >>"$LOG" 2>&1
+    cp "$LOG" /boot/dtrx-log.txt 2>/dev/null; sync) &
+    while true; do
+        /usr/bin/digital-transceiver --ambe /dev/ttyAMA0 --nextion auto >>"$LOG" 2>&1
+        echo "$(date) digital-transceiver exited ($?), restarting" >>"$LOG"
+        sleep 3
+    done
+}
+case "$1" in
+start)
+    printf "Starting Digital Transceiver: "
+    run </dev/null >/dev/null 2>&1 &
+    echo $! > /var/run/dtrx.pid
+    echo "OK"
+    ;;
+stop)
+    # Stop the restart loop, then the app: on SIGTERM it unlinks from the networks and saves
+    # its settings, so give it a moment before the network goes down.
+    [ -f /var/run/dtrx.pid ] && kill "$(cat /var/run/dtrx.pid)" 2>/dev/null
+    killall digital-transceiver 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        pidof digital-transceiver >/dev/null || break
+        sleep 0.3
+    done
+    rm -f /var/run/dtrx.pid
+    ;;
+esac
+exit 0
