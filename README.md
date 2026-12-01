@@ -14,11 +14,15 @@ It combines two earlier projects into one that builds on its own:
   desktop designer tool isn't needed and isn't included. The display only needs a TFT holding
   three fonts (`nextion/README.md`).
 
-![Main screen](docs/screenshots/main.png) ![Destination list](docs/screenshots/list.png) ![Menu](docs/screenshots/menu.png)
+| Main screen | Destination list | Menu |
+|---|---|---|
+| ![Main screen](docs/screenshots/main.png) | ![Destination list](docs/screenshots/list.png) | ![Menu](docs/screenshots/menu.png) |
+| The modes (fill: listening; amber outline: TX mode), where PTT goes, the call on air, volume and PTT | Pick a reflector or talkgroup for the TX mode; `*` marks the one in use | Brightness, dimming, station details and shut down |
 
-*The screen as the app draws it, rendered by an emulator with sample settings and no network
-(hence the DMR warning in the status bar). On the main screen DMR is listening, YSF is the TX
-mode (amber outline) and listening, DSTR, P25 and M17 are off, and NXDN isn't set up.*
+*The screen as the app draws it on the 320×240 display, shown at double size. It was rendered
+by an emulator with sample settings and no network (hence the DMR warning in the status bar).
+On the main screen DMR is listening, YSF is the TX mode and listening, DSTR, P25 and M17 are
+off, and NXDN isn't set up.*
 
 ## Using the screen
 
