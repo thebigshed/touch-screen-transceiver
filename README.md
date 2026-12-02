@@ -14,6 +14,13 @@ It combines two earlier projects into one that builds on its own:
   desktop designer tool isn't needed and isn't included. The display only needs a TFT holding
   three fonts (`nextion/README.md`).
 
+<p align="center"><img src="docs/photos/radio.jpg" alt="The radio's Nextion touch screen, listening on D-Star" width="600"></p>
+
+*The radio running on the NX3224T028, listening to a D-Star reflector (the caller's callsign is
+blurred). It was taken on an earlier build, which showed the TX mode (here DSTR) with an
+orange fill. The current build marks it with an amber outline instead, as in the screenshots
+below.*
+
 | Main screen | Destination list | Menu |
 |---|---|---|
 | ![Main screen](docs/screenshots/main.png) | ![Destination list](docs/screenshots/list.png) | ![Menu](docs/screenshots/menu.png) |
@@ -202,7 +209,7 @@ app/                The radio app (CMake, Qt 6 Core and Network)
 kernel/soft_uart/   The software serial port on GPIO 5/6 (/dev/ttySOFT0), a kernel module;
                     test/ checks its receiver against simulated interrupt delays
 nextion/            The display's TFT (dtrx.tft) and how to make it
-docs/               Wiring, screenshots
+docs/               Wiring, screenshots, a photo of the radio
 external/           Buildroot external tree: configs, packages (codec2, the app, soft-uart), board files,
                     init scripts (boot-partition config, Wi-Fi, TFT flashing, the app)
 boot-examples/      Example files for the boot partition
